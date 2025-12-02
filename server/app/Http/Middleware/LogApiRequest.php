@@ -24,7 +24,7 @@ class LogApiRequest
 
         // Record the end time
         $endTime = microtime(true);
-
+        $user = $request->user();
         // Prepare the structured data context
         $context = [
             'method' => $request->getMethod(),
@@ -32,7 +32,7 @@ class LogApiRequest
             'status_code' => $response->getStatusCode(),
             'ip_address' => $request->ip(),
             'user_agent' => $request->userAgent(),
-            'user_id' => $request->user() ? $request->user()->id : null,
+            'user_id' => $user ? $user->id : null,
             'response_time_ms' => round(($endTime - $startTime) * 1000),
         ];
 

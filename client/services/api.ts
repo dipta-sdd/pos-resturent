@@ -69,7 +69,7 @@ export const api = {
     return response.data;
   },
   getMenuItemResourse: async () => {
-    const response = await axiosInstance.get<{ menu_item: MenuItem; add_ons: AddOn[]; categories: Category[] }>(`/menu/items/resourse`);
+    const response = await axiosInstance.get<{ menu_item: MenuItem; add_ons: AddOn[]; categories: Category[] }>(`/menu/items-resource`);
     return response.data;
   },
   createMenuItem: async (data: FormData) => {

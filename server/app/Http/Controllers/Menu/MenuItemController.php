@@ -7,7 +7,9 @@ use App\Http\Controllers\Controller;
 use App\Models\MenuItem;
 use App\Models\Category;
 use App\Models\AddOn;
+use App\Models\ItemVariant;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Str;
 
@@ -49,11 +51,12 @@ class MenuItemController extends Controller
             'image_url' => 'nullable|string|max:255',
             'is_active' => 'boolean',
             'is_featured' => 'boolean',
-            // Variants are required
             'variants' => 'required|array|min:1',
             'variants.*.name' => 'required|string|max:100',
             'variants.*.price' => 'required|numeric|min:0',
             'variants.*.is_active' => 'boolean',
+            'add_ons' => 'nullable|array',
+            'add_ons.*' => 'exists:add_ons,id',
         ]);
 
         if ($validator->fails()) {
@@ -61,21 +64,32 @@ class MenuItemController extends Controller
         }
 
         try {
-            // Use transaction to create item and variants together
-            $menuItem = \DB::transaction(function () use ($request) {
-                $data = $request->except('variants');
+            $menuItem = DB::transaction(function () use ($request) {
+                $data = $request->only(['category_id', 'name', 'description', 'image_url', 'is_active', 'is_featured']);
                 $data['slug'] = Str::slug($request->name);
 
+                $user_id = $request->user()->id;
+                $data['created_by'] = $user_id;
+                $data['updated_by'] = $user_id;
                 $menuItem = MenuItem::create($data);
 
                 // Create variants
-                foreach ($request->variants as $variantData) {
-                    $menuItem->variants()->create($variantData);
+                foreach ($request->variants ?? [] as $variantData) {
+                    $menuItem->variants()->create([
+                        'name' => $variantData['name'],
+                        'price' => $variantData['price'],
+                        'is_active' => $variantData['is_active'] ?? true,
+                        'created_by' => $user_id,
+                        'updated_by' => $user_id,
+                    ]);
                 }
 
-                // Load relationships for response
-                $menuItem->load(['category', 'variants']);
+                // Attach add-ons
+                if ($request->has('add_ons')) {
+                    $menuItem->addOns()->attach($request->add_ons ?? []);
+                }
 
+                $menuItem->load(['addOns', 'variants']);
                 return $menuItem;
             });
 
@@ -114,7 +128,7 @@ class MenuItemController extends Controller
 
     public function update(Request $request, $id)
     {
-        $menuItem = MenuItem::find($id);
+        $menuItem = MenuItem::with(['variants', 'addOns'])->find($id);
 
         if (!$menuItem) {
             return response()->json(['message' => 'Menu Item not found'], 404);
@@ -126,20 +140,39 @@ class MenuItemController extends Controller
             'description' => 'nullable|string',
             'image_url' => 'nullable|string|max:255',
             'is_active' => 'boolean',
-            'is_veg' => 'boolean',
+            'is_featured' => 'boolean',
+            'variants' => 'required|array|min:1',
+            'variants.*.name' => 'required|string|max:100',
+            'variants.*.price' => 'required|numeric|min:0',
+            'variants.*.is_active' => 'boolean',
+            'add_ons' => 'nullable|array',
+            'add_ons.*' => 'exists:add_ons,id',
         ]);
 
         if ($validator->fails()) {
             return response()->json($validator->errors(), 400);
         }
 
-        $data = $request->all();
-        if ($request->has('name')) {
-            $data['slug'] = Str::slug($request->name);
-        }
-
+        $data = $request->only(['category_id', 'name', 'description', 'image_url', 'is_active', 'is_featured']);
+        
         $menuItem->update($data);
 
+        // Update variants
+        $menuItem->variants()->delete();
+        foreach ($request->variants ?? [] as $variantData) {
+            $menuItem->variants()->create([
+                'name' => $variantData['name'],
+                'price' => $variantData['price'],
+                'is_active' => $variantData['is_active'] ?? true,
+            ]);
+        }
+
+        // Update add-ons
+        if ($request->has('add_ons')) {
+            $menuItem->addOns()->sync($request->add_ons ?? []);
+        }
+
+        $menuItem->load(['addOns', 'variants']);
         return response()->json($menuItem);
     }
 

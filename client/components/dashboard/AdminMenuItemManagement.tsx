@@ -29,8 +29,6 @@ const AdminMenuItemManagement: React.FC = () => {
 
     useEffect(() => {
         const fetchData = async () => {
-            
-
             if (isNew) {
                 const res = await api.getMenuItemResourse();
                 setCategories(res.categories);
@@ -168,9 +166,8 @@ const AdminMenuItemManagement: React.FC = () => {
             if (imageFile) {
                 formData.append('image', imageFile);
             }
-
-            // Variants
             item.variants.forEach((variant, index) => {
+                if(!isNew) formData.append(`variants[${index}][id]`, String(variant.id));
                 formData.append(`variants[${index}][name]`, variant.name);
                 formData.append(`variants[${index}][price]`, String(variant.price));
                 formData.append(`variants[${index}][is_active]`, variant.is_active ? '1' : '0');
@@ -179,9 +176,9 @@ const AdminMenuItemManagement: React.FC = () => {
             // Add-ons (if backend supports syncing add-ons via this endpoint, otherwise might need separate calls)
             // Assuming backend doesn't handle add-ons in create/update menu item yet based on controller code.
             // But if it did:
-            // item.add_ons?.forEach((addon, index) => {
-            //     formData.append(`add_ons[${index}]`, String(addon.id));
-            // });
+            item.add_ons?.forEach((addon, index) => {
+                formData.append(`add_ons[${index}]`, String(addon.id));
+            });
 
             if (isNew) {
                 await api.createMenuItem(formData);
